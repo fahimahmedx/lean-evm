@@ -11,6 +11,7 @@
   With that in hand, `bytecode_refines_source` gives a statement with no compiler stage
   left in the trusted base: running the bytes does what the Lean source says.
 -/
+import Lean
 import LeanEVM.Compiler.EndToEnd
 import LeanEVM.Attr
 
@@ -205,13 +206,87 @@ attribute [ir_sem] evalIRProg evalIRFunc_step enterBlock evalTerm evalStmts eval
 
 attribute [ir_sem] Proofs.uint256_mul_zero Proofs.uint256_add_zero Proofs.uint256_zero_add
 
+-- Constants. The optimizer folds constant arithmetic and comparisons that the source still
+-- spells out (`4 + 32 * 1` for an argument offset, a selector compared with a selector), so
+-- both sides are brought to numerals. Each reduction is justified by `decide`, checked by
+-- the kernel.
+
+open Lean Meta in
+/-- Decide `UInt256.eq` on two numerals. -/
+simproc reduceUInt256Eq (UInt256.eq _ _) := fun e => do
+  let_expr UInt256.eq a b := e | return .continue
+  let some n := a.nat? | return .continue
+  let some m := b.nat? | return .continue
+  let rhs := toExpr ((n % 2 ^ 256) == (m % 2 ^ 256))
+  let prf ← mkDecideProof (← mkEq e rhs)
+  return .done { expr := rhs, proof? := some prf }
+
+open Lean Meta in
+/-- Evaluate `UInt256.add`, `UInt256.sub` and `UInt256.mul` on two numerals. -/
+simproc reduceUInt256Arith (_) := fun e => do
+  let (a, b, op) ← match_expr e with
+    | UInt256.add a b => pure (a, b, fun (x y : Nat) => (x + y) % 2 ^ 256)
+    | UInt256.sub a b => pure (a, b, fun (x y : Nat) => (x + (2 ^ 256 - y % 2 ^ 256)) % 2 ^ 256)
+    | UInt256.mul a b => pure (a, b, fun (x y : Nat) => (x * y) % 2 ^ 256)
+    | _ => return .continue
+  let some n := a.nat? | return .continue
+  let some m := b.nat? | return .continue
+  let rhs ← mkNumeral (mkConst ``UInt256) (op n m)
+  let prf ← mkDecideProof (← mkEq e rhs)
+  return .done { expr := rhs, proof? := some prf }
+
+open Lean Meta in
+/-- Decide `UInt256.lt`, `gt`, `le`, `ge` and `isZero` on numerals. -/
+simproc reduceUInt256Cmp (_) := fun e => do
+  let r ← match_expr e with
+    | UInt256.lt a b =>
+      pure (a.nat?.bind fun n => b.nat?.map fun m => decide (n % 2 ^ 256 < m % 2 ^ 256))
+    | UInt256.gt a b =>
+      pure (a.nat?.bind fun n => b.nat?.map fun m => decide (m % 2 ^ 256 < n % 2 ^ 256))
+    | UInt256.le a b =>
+      pure (a.nat?.bind fun n => b.nat?.map fun m => decide (n % 2 ^ 256 ≤ m % 2 ^ 256))
+    | UInt256.ge a b =>
+      pure (a.nat?.bind fun n => b.nat?.map fun m => decide (m % 2 ^ 256 ≤ n % 2 ^ 256))
+    | UInt256.isZero a => pure (a.nat?.map fun n => decide (n % 2 ^ 256 = 0))
+    | _ => return .continue
+  let some b := r | return .continue
+  let rhs := toExpr b
+  let prf ← mkDecideProof (← mkEq e rhs)
+  return .done { expr := rhs, proof? := some prf }
+
+theorem one_bne_zero : ((1 : UInt256) != 0) = true := by decide
+
+theorem zero_bne_zero : ((0 : UInt256) != 0) = false := by decide
+
+/-- The lowering branches on a condition where the source branches on its negation. Both
+    are brought to the un-negated form. -/
+theorem ite_not_eq_true {α : Sort _} (b : Bool) (x y : α) :
+    (if (!b) = true then x else y) = if b = true then y else x := by
+  cases b <;> rfl
+
+theorem UInt256.eq_false_of_ne {a b : UInt256} (h : a ≠ b) : UInt256.eq a b = false := by
+  cases a; cases b
+  simp only [UInt256.eq, beq_eq_false_iff_ne, ne_eq]
+  intro hv
+  exact h (by rw [hv])
+
+attribute [ir_sem] one_bne_zero zero_bne_zero ite_not_eq_true
+
 /-- Prove `evalIRProg N.ir (worldOf st) fuel = stepOutcome (entry st)` for a loop-free
     contract: symbolically execute the reified IR (`ir_sem`, `ir_blocks`) and the source
     (`src_sem` plus the contract's own definitions, passed as arguments) to the same tree of
     `if`s. Any difference between what the lowering produced and what the source says is
-    left as the goal. -/
+    left as the goal.
+
+    A contract with a loop needs a summary of that loop first, passed in as a rewrite rule
+    for its header block; see `Examples/Amm/Certified.lean`.
+
+    Every rewrite is recorded as an explicit proof step (`implicitDefEqProofs := false`).
+    Left implicit, the kernel has to rediscover thousands of unfoldings by definitional
+    unfolding on its own, which does not finish on a contract the size of an ERC-20. -/
 macro "ir_symex" "[" defs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp (config := { maxSteps := 4000000 }) only
-      [ir_sem, ir_blocks, src_sem, $defs,*, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte])
+  `(tactic| simp (config := { maxSteps := 4000000, implicitDefEqProofs := false, dsimp := false }) only
+      [ir_sem, ir_blocks, src_sem, $defs,*, reduceUInt256Eq, reduceUInt256Arith, reduceUInt256Cmp,
+       Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte])
 
 end LeanEVM.Compiler

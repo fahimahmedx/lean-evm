@@ -45,8 +45,11 @@ structure CertifiedCompileResult extends CompileResult where
   layoutValid : Bool
 
 def CertifiedCompileResult.formatCertStats (r : CertifiedCompileResult) : String :=
-  let tick := fun b => if b then "PASS (kernel-verified)" else "FAIL"
+  -- The validators ran here as compiled code. Their soundness theorems are kernel-checked;
+  -- this particular run is not. `certified_contract` re-runs them inside the kernel.
+  let tick := fun b => if b then "PASS" else "FAIL"
   s!"lean-evm CERTIFIED build '{r.entryName}' (target: Base Denim / Amsterdam, pre-peephole)\n" ++
+  s!"  validators executed natively; use `certified_contract` for a kernel-checked theorem\n" ++
   s!"  [Stage 1b] Lowering / CFG / 0-heap : {tick r.lowerValid}\n" ++
   s!"  [Stage 2 ] SSA Opt ({r.optStepsCount} steps)     : {tick r.optValid}\n" ++
   s!"  [Stage 3 ] Stackify & CodeGen      : {tick r.refinementValid}\n" ++

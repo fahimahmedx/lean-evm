@@ -36,15 +36,47 @@ theorem const_vals :
       0x0ef4482aceb854636f33f9cd319f9e1cd6fe3aa2e60523f3583c287b89382445 := by
   set_option maxRecDepth 100000 in decide +kernel
 
+/-- The 4-byte selector of the call, in the form symbolic execution leaves it. -/
+local macro "selOf(" st:term ")" : term =>
+  `(UInt256.shr 224 (UInt256.readWordAt (EvmState.env $st).calldata (UInt256.toNat 0)))
+
+/-- Symbolically execute the compiled IR and the source `entrypoint`, given what is known
+    about the selector. -/
+local macro "counter_symex" "[" hs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| (
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := const_vals
+    ir_symex [entrypoint, doGet, doIncrement, doDecrement, doAdd, doSet, doReset, slotCount,
+      h1, h2, h3, h4, h5, h6, h7, errOverflow, errUnderflow, $hs,*]))
+
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
-/-- The compiled IR computes exactly what the Lean `entrypoint` computes. -/
+/-- The compiled IR computes exactly what the Lean `entrypoint` computes.
+
+    One case per selector: executing every function at once makes the recorded proof large
+    enough to exhaust memory when the kernel checks it. -/
 theorem ir_refines_source : IRRefinesSource entrypoint Certified.ir := by
   intro st
   refine ⟨64, ?_⟩
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := const_vals
-  ir_symex [entrypoint, doGet, doIncrement, doDecrement, doAdd, doSet, doReset, slotCount,
-    h1, h2, h3, h4, h5, h6, h7, errOverflow, errUnderflow]
+  by_cases c1 : selOf(st) = 0x6d4ce63c  -- get
+  · counter_symex [c1]
+  by_cases c2 : selOf(st) = 0xd09de08a  -- increment
+  · counter_symex [c2]
+  by_cases c3 : selOf(st) = 0x2baeceb7  -- decrement
+  · counter_symex [c3]
+  by_cases c4 : selOf(st) = 0x1003e2d2  -- add
+  · counter_symex [c4]
+  by_cases c5 : selOf(st) = 0x60fe47b1  -- set
+  · counter_symex [c5]
+  by_cases c6 : selOf(st) = 0xd826f88f  -- reset
+  · counter_symex [c6]
+  -- no selector matches
+  have d1 := UInt256.eq_false_of_ne c1
+  have d2 := UInt256.eq_false_of_ne c2
+  have d3 := UInt256.eq_false_of_ne c3
+  have d4 := UInt256.eq_false_of_ne c4
+  have d5 := UInt256.eq_false_of_ne c5
+  have d6 := UInt256.eq_false_of_ne c6
+  counter_symex [d1, d2, d3, d4, d5, d6]
 
 /-- **End to end.** Executing the Counter's runtime bytecode on any call does what the Lean
     source `entrypoint` says: same return or revert data, same storage, same logs. -/
