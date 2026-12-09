@@ -15,6 +15,12 @@ def runCall (entry : EvmM Unit) (st : EvmState) (calldata : ByteArray)
   let st' := { st with env := { st.env with calldata, caller, callvalue } }
   entry st'
 
+/-- The call selects `sel`: calldata holds at least a 4-byte selector, and it is `sel`.
+    Phrased exactly as the dispatcher tests it. -/
+def CallsSelector (st : EvmState) (sel : UInt256) : Prop :=
+  UInt256.ge (UInt256.ofNat st.env.calldata.size) 4 = true ∧
+  UInt256.shr 224 (UInt256.readWordAt st.env.calldata (0 : UInt256).toNat) = sel
+
 /-- Extract the returned 32-byte word if an `EvmStep` returned at least 32 bytes. -/
 def returnedWord? : EvmStep Unit → Option UInt256
   | .ret data _ =>

@@ -144,6 +144,17 @@ theorem run_add (code : ByteArray) (s : ExecState) (a b : Nat) :
     have : a + 1 + b = (a + b) + 1 := by omega
     rw [this, run, run, ih]
 
+/-- Execution is deterministic and halting is final: any two step counts at which the
+    machine has halted see the same state. -/
+theorem run_halted_unique (code : ByteArray) (s : ExecState) (n n' : Nat)
+    (h : (run code s n).m.halted.isSome = true) (h' : (run code s n').m.halted.isSome = true) :
+    run code s n = run code s n' := by
+  rcases Nat.le_total n n' with hle | hle
+  · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
+    rw [run_add, run_of_halted code _ d h]
+  · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
+    rw [run_add, run_of_halted code _ d h']
+
 /-- A straight instruction executes exactly as `stepInsn` and falls through. -/
 theorem step_straight (code : ByteArray) (s : ExecState) (i : Insn) (next : Nat)
     (hrun : s.m.halted = none) (hdec : decodeAt code s.pc = some (i, next))

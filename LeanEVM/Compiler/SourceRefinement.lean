@@ -52,27 +52,57 @@ theorem bytecode_refines_source {entry : EvmM Unit} {p : IRProg} {code : ByteArr
 def callResult (code : ByteArray) (st : EvmState) (n : Nat) : EvmMachine :=
   (run code { m := initMachine (worldOf st), pc := 0 } n).m
 
-/-- Transport a source-level `return` to the bytecode. -/
-theorem BytecodeRefinesSource.of_ret {entry : EvmM Unit} {code : ByteArray}
-    (h : BytecodeRefinesSource entry code) {st st' : EvmState} {data : ByteArray}
-    (he : entry st = .ret data st') :
-    ∃ n, (callResult code st n).halted = some (.returned data) ∧
-      (callResult code st n).storage = st'.storage ∧
-      (callResult code st n).transient = st'.transient ∧
-      (callResult code st n).logs = st'.logs := by
+/-- Every call halts (in the gas-free model). -/
+theorem BytecodeRefinesSource.halts {entry : EvmM Unit} {code : ByteArray}
+    (h : BytecodeRefinesSource entry code) (st : EvmState) :
+    ∃ n, (callResult code st n).halted.isSome = true := by
   have := h st
-  rw [he] at this
-  exact this
+  cases hE : entry st with
+  | ok u st' =>
+    rw [hE] at this
+    obtain ⟨n, hn, _⟩ := this
+    exact ⟨n, by simp [callResult, hn]⟩
+  | ret data st' =>
+    rw [hE] at this
+    obtain ⟨n, hn, _⟩ := this
+    exact ⟨n, by simp [callResult, hn]⟩
+  | revert data st' =>
+    rw [hE] at this
+    obtain ⟨n, hn, _⟩ := this
+    exact ⟨n, by simp [callResult, hn]⟩
 
-/-- Transport a source-level `revert` to the bytecode. -/
-theorem BytecodeRefinesSource.of_revert {entry : EvmM Unit} {code : ByteArray}
-    (h : BytecodeRefinesSource entry code) {st st' : EvmState} {data : ByteArray}
-    (he : entry st = .revert data st') :
-    ∃ n, (callResult code st n).halted = some (.reverted data) := by
+/-- **Transport.** At any step count where the bytecode has halted, it has halted exactly
+    the way the source says, leaving exactly the world the source says. Together with
+    `halts` this is total correctness of the bytes against the Lean source, up to gas. -/
+theorem BytecodeRefinesSource.halted_eq {entry : EvmM Unit} {code : ByteArray}
+    (h : BytecodeRefinesSource entry code) (st : EvmState) (n : Nat)
+    (hh : (callResult code st n).halted.isSome = true) :
+    match entry st with
+    | .ok _ st' => HaltsWith (callResult code st n) (.returned ByteArray.empty) (worldOf st')
+    | .ret data st' => HaltsWith (callResult code st n) (.returned data) (worldOf st')
+    | .revert data st' => HaltsWith (callResult code st n) (.reverted data) (worldOf st') := by
   have := h st
-  rw [he] at this
-  obtain ⟨n, hn⟩ := this
-  exact ⟨n, hn.1⟩
+  have key : ∀ n0, (run code { m := initMachine (worldOf st), pc := 0 } n0).m.halted.isSome = true →
+      callResult code st n = (run code { m := initMachine (worldOf st), pc := 0 } n0).m := by
+    intro n0 h0
+    unfold callResult
+    rw [run_halted_unique code _ n n0 hh h0]
+  cases hE : entry st with
+  | ok u st' =>
+    rw [hE] at this
+    obtain ⟨n0, hn0⟩ := this
+    rw [key n0 (by simp [hn0.1])]
+    exact hn0
+  | ret data st' =>
+    rw [hE] at this
+    obtain ⟨n0, hn0⟩ := this
+    rw [key n0 (by simp [hn0.1])]
+    exact hn0
+  | revert data st' =>
+    rw [hE] at this
+    obtain ⟨n0, hn0⟩ := this
+    rw [key n0 (by simp [hn0.1])]
+    exact hn0
 
 -- ============================================================================
 -- Symbolic execution of a reified IR program: the `ir_sem` simp set
