@@ -145,65 +145,74 @@ def validateCompiledStmt (curStack : List VReg) (irStmt : IRStmt) (cs : Compiled
           | none => false
           | some finalStk => finalStk == cs.stackAfter
 
+/-- SSA freshness: the register a statement defines is not already live on the stack.
+    Needed so that binding it does not change the value of any stack slot. -/
+def stmtDefFresh (curStack : List VReg) (s : IRStmt) : Bool :=
+  match s.defReg? with
+  | some d => !curStack.contains d
+  | none => true
+
 /-- Validate all statements of a block sequentially, returning `some finalStack` on success. -/
 def validateCompiledStmts (curStack : List VReg) :
     List IRStmt → List CompiledStmt → Option (List VReg)
   | [], [] => some curStack
   | s :: ss, cs :: css =>
-    if validateCompiledStmt curStack s cs then
+    if validateCompiledStmt curStack s cs && stmtDefFresh curStack s then
       validateCompiledStmts cs.stackAfter ss css
     else none
   | _, _ => none
 
-/-- Validate that a `CompiledTerm` faithfully compiles `irTerm` from `curStack` under `plan`. -/
+/-- Expected outgoing stack for a jump to `target` passing `args`: the target's canonical
+    frame with each block parameter replaced by its argument. Pure twin of
+    `targetStackForJump`, defined only when the target exists, the arity matches, and the
+    target's parameters are pairwise distinct (so parallel assignment is unambiguous). -/
+def jumpTargetStack? (f : IRFunc) (plan : StackPlan) (target : BlockId) (args : List VReg) :
+    Option (List VReg) :=
+  match f.findBlock? target with
+  | none => none
+  | some tblk =>
+    if tblk.params.length = args.length ∧ tblk.params.Nodup then
+      some ((plan.getFrame target).map fun r =>
+        match (tblk.params.zip args).find? (·.1 == r) with
+        | some (_, arg) => arg
+        | none => r)
+    else none
+
+/-- Validate that a `CompiledTerm` faithfully compiles `irTerm` from `curStack` under `plan`,
+    including the stack headroom every pushed jump target needs. -/
 def validateCompiledTerm (f : IRFunc) (plan : StackPlan) (curStack : List VReg)
     (irTerm : IRTerm) (ct : CompiledTerm) : Bool :=
   match irTerm, ct with
   | .jmp target args, .jmp target' tStack shuffle =>
-    if target != target' then false
-    else
-      match targetStackForJump f plan target args with
-      | .error _ => false
-      | .ok expectedTarget =>
-        tStack == expectedTarget &&
-        symStepStackOps curStack shuffle == some tStack
+    target == target' &&
+    jumpTargetStack? f plan target args == some tStack &&
+    symStepStackOps curStack shuffle == some tStack &&
+    decide (tStack.length < maxStackDepth)
   | .br cond t tArgs e eArgs, .br cond' condDup t' tStack tShuffle e' eStack eShuffle _ =>
-    if cond != cond' || t != t' || e != e' then false
-    else
-      match targetStackForJump f plan t tArgs, targetStackForJump f plan e eArgs with
-      | .ok expT, .ok expE =>
-        symStepStackOp curStack condDup == some (cond :: curStack) &&
-        tStack == expT &&
-        symStepStackOps curStack tShuffle == some tStack &&
-        eStack == expE &&
-        symStepStackOps curStack eShuffle == some eStack
-      | _, _ => false
+    cond == cond' && t == t' && e == e' &&
+    jumpTargetStack? f plan t tArgs == some tStack &&
+    jumpTargetStack? f plan e eArgs == some eStack &&
+    symStepStackOp curStack condDup == some (cond :: curStack) &&
+    symStepStackOps curStack tShuffle == some tStack &&
+    symStepStackOps curStack eShuffle == some eStack &&
+    decide (curStack.length + 1 < maxStackDepth) &&
+    decide (tStack.length < maxStackDepth) &&
+    decide (eStack.length < maxStackDepth)
   | .evmReturn words, .evmReturn words' insns =>
-    if words != words' || words.length > 3 then false
-    else if curStack.length + words.length + 4 ≥ maxStackDepth then false
-    else
-      let opInsns := emitReturnOpInsns words.length
-      if insns.length < opInsns.length then false
-      else
-        let pushLen := insns.length - opInsns.length
-        let pushPart := insns.take pushLen
-        let opPart := insns.drop pushLen
-        opPart == opInsns &&
-        symStepStackOps curStack pushPart == some (words ++ curStack)
+    let opInsns := emitReturnOpInsns words.length
+    let pushLen := insns.length - opInsns.length
+    words == words' && decide (words.length ≤ 3) &&
+    decide (curStack.length + words.length + 4 < maxStackDepth) &&
+    insns.drop pushLen == opInsns &&
+    symStepStackOps curStack (insns.take pushLen) == some (words ++ curStack)
   | .evmRevert (some r), .evmRevert (some r') insns =>
-    if r != r' then false
-    else if curStack.length + 5 ≥ maxStackDepth then false
-    else
-      let opInsns := emitRevertOpInsns (some r)
-      if insns.length < opInsns.length then false
-      else
-        let pushLen := insns.length - opInsns.length
-        let pushPart := insns.take pushLen
-        let opPart := insns.drop pushLen
-        opPart == opInsns &&
-        symStepStackOps curStack pushPart == some (r :: curStack)
+    let opInsns := emitRevertOpInsns (some r)
+    let pushLen := insns.length - opInsns.length
+    r == r' && decide (curStack.length + 5 < maxStackDepth) &&
+    insns.drop pushLen == opInsns &&
+    symStepStackOps curStack (insns.take pushLen) == some (r :: curStack)
   | .evmRevert none, .evmRevert none insns =>
-    curStack.length + 4 < maxStackDepth && insns == emitRevertOpInsns none
+    decide (curStack.length + 4 < maxStackDepth) && insns == emitRevertOpInsns none
   | .evmStop, .evmStop insns => insns == [.stop]
   | .unreach, .unreach insns => insns == [.invalid]
   | _, _ => false

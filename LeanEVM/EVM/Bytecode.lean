@@ -36,7 +36,8 @@ def computeLabelOffsets (items : Array AsmItem) (labelWidth : Nat) :
 
 /-- Resolve all symbolic `AsmItem`s into concrete `Insn`s using deterministic fixed-point
     label width selection (`PUSH1` if code < 256 B, `PUSH2` if < 65,536 B, etc.). -/
-def resolveAsm (items : Array AsmItem) : Except String (Array Insn × Std.HashMap Nat Nat) := do
+def resolveAsm (items : Array AsmItem) :
+    Except String (Array Insn × Std.HashMap Nat Nat × Nat) := do
   -- Find smallest uniform labelWidth in {1, 2, 3, 4} such that total code size < 2^(8*labelWidth)
   let mut chosenWidth : Nat := 4
   let mut chosenOffsets : Std.HashMap Nat Nat := {}
@@ -64,7 +65,7 @@ def resolveAsm (items : Array AsmItem) : Except String (Array Insn × Std.HashMa
       match chosenOffsets.get? id with
       | some targetPc => out := out.push (pushOffsetInsn chosenWidth targetPc)
       | none => throw s!"undefined assembly label L{id}"
-  return (out, chosenOffsets)
+  return (out, chosenOffsets, chosenWidth)
 
 /-- Encode an array of concrete EVM instructions into raw bytecode. -/
 def encodeInsns (insns : Array Insn) : ByteArray := Id.run do
@@ -75,11 +76,22 @@ def encodeInsns (insns : Array Insn) : ByteArray := Id.run do
 
 /-- Assemble symbolic `AsmItem`s into concrete runtime bytecode + concrete instruction list. -/
 def assembleRuntime (items : Array AsmItem) : Except String (ByteArray × Array Insn) := do
-  let (insns, _) ← resolveAsm items
+  let (insns, _, _) ← resolveAsm items
   let bytes := encodeInsns insns
   if bytes.size > maxRuntimeCodeSize then
     throw s!"runtime bytecode size {bytes.size} exceeds Base Denim EIP-7954 limit ({maxRuntimeCodeSize})"
   return (bytes, insns)
+
+/-- Assemble as `assembleRuntime`, also reporting the layout the assembler chose: the label
+    width and the PC of every label. The layout is a claim, not a trusted result; the
+    certified pipeline re-checks it against the emitted bytes (`Compiler.validateLayout`). -/
+def assembleRuntimeWithLayout (items : Array AsmItem) :
+    Except String (ByteArray × Array Insn × Nat × List (Nat × Nat)) := do
+  let (insns, offsets, width) ← resolveAsm items
+  let bytes := encodeInsns insns
+  if bytes.size > maxRuntimeCodeSize then
+    throw s!"runtime bytecode size {bytes.size} exceeds Base Denim EIP-7954 limit ({maxRuntimeCodeSize})"
+  return (bytes, insns, width, offsets.toList)
 
 /-- Wrap runtime bytecode into minimal standard EVM deployment initcode.
     When `ownerSlot? = some slot`, atomically stores `CALLER` (the `CREATE` deployer)

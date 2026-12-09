@@ -226,11 +226,11 @@ theorem mem_readSlice_mstore_3 (mem : Mem) (a b c : UInt256) :
 -- 4. PureOp, IRStmt, and Whole-Program Refinement Soundness
 -- ============================================================================
 
-private theorem push32_toNat : (UInt256.ofNat ((32 : UInt256).toNat % 2 ^ (8 * 1))).toNat = 32 := by decide
-private theorem push64_toNat : (UInt256.ofNat ((64 : UInt256).toNat % 2 ^ (8 * 1))).toNat = 64 := by decide
-private theorem toNat_0 : (0 : UInt256).toNat = 0 := by decide
-private theorem toNat_32 : (32 : UInt256).toNat = 32 := by decide
-private theorem toNat_64 : (64 : UInt256).toNat = 64 := by decide
+theorem push32_toNat : (UInt256.ofNat ((32 : UInt256).toNat % 2 ^ (8 * 1))).toNat = 32 := by decide
+theorem push64_toNat : (UInt256.ofNat ((64 : UInt256).toNat % 2 ^ (8 * 1))).toNat = 64 := by decide
+theorem toNat_0 : (0 : UInt256).toNat = 0 := by decide
+theorem toNat_32 : (32 : UInt256).toNat = 32 := by decide
+theorem toNat_64 : (64 : UInt256).toNat = 64 := by decide
 
 theorem emitPureOpInsn_sound (op : PureOp) (args rest : List UInt256) (m : EvmMachine)
     (hrun : m.halted = none)
@@ -302,7 +302,7 @@ theorem emitPureOpInsn_sound (op : PureOp) (args rest : List UInt256) (m : EvmMa
     | [a, b, n] => simp [emitPureOpInsn, EvmMachine.stepList, EvmMachine.stepInsn, hrun, hstk, PureOp.eval]
     | [] | [_] | [_, _] | _ :: _ :: _ :: _ :: _ => simp [PureOp.arity] at harity
 
-private theorem map_set_not_mem (xs : List VReg) (ρ : RegEnv) (dst : VReg) (v : UInt256)
+theorem map_set_not_mem (xs : List VReg) (ρ : RegEnv) (dst : VReg) (v : UInt256)
     (hnm : dst ∉ xs) :
     xs.map (ρ.set dst v) = xs.map ρ := by
   induction xs with
@@ -312,7 +312,7 @@ private theorem map_set_not_mem (xs : List VReg) (ρ : RegEnv) (dst : VReg) (v :
     have hne : (x == dst) = false := beq_false_of_ne (Ne.symm hnm.1)
     simp only [List.map_cons, RegEnv.set, hne, Bool.false_eq_true, ↓reduceIte, ih hnm.2]
 
-private theorem log_store_words_sound (dataWords : List UInt256) (rest : List UInt256) (m : EvmMachine)
+theorem log_store_words_sound (dataWords : List UInt256) (rest : List UInt256) (m : EvmMachine)
     (hrun : m.halted = none) (hstk : m.stack = dataWords ++ rest)
     (hlen : dataWords.length ≤ 3) (hspace : dataWords.length + rest.length + 4 < maxStackDepth) :
     let storeInsns := match dataWords.length with
@@ -354,7 +354,7 @@ private theorem log_store_words_sound (dataWords : List UInt256) (rest : List UI
                encodeWords, ByteArray.append_empty, ← ByteArray.append_assoc]
   · simp at hlen
 
-private theorem log_emit_op_sound (topics rest : List UInt256) (dataLen : Nat) (m : EvmMachine)
+theorem log_emit_op_sound (topics rest : List UInt256) (dataLen : Nat) (m : EvmMachine)
     (hrun : m.halted = none) (hstk : m.stack = topics ++ rest)
     (htlen : topics.length ≤ 4) (hdlen : dataLen ≤ 96)
     (hspace : topics.length + rest.length + 2 < maxStackDepth) :
