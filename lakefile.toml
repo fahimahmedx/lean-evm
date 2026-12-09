@@ -1,0 +1,14 @@
+name = "lean-evm"
+version = "0.1.0"
+defaultTargets = ["LeanEVM", "Examples", "lean-evm"]
+
+[[lean_lib]]
+name = "LeanEVM"
+
+[[lean_lib]]
+name = "Examples"
+
+[[lean_exe]]
+name = "lean-evm"
+root = "Main"
+supportInterpreter = true

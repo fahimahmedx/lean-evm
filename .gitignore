@@ -1,0 +1,10 @@
+.lake/
+build/
+test/foundry/out/
+test/foundry/cache/
+test/foundry/broadcast/
+*.olean
+*.ilean
+*.c
+*.o
+.DS_Store
