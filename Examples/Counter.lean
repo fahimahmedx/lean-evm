@@ -123,7 +123,7 @@ def entrypoint : EvmM Unit := do
 theorem decrement_zero_reverts (st : EvmState)
     (hval : st.env.callvalue = 0)
     (hzero : st.storage slotCount = 0) :
-    ∃ st', doDecrement st = .revert errUnderflow st' := by
+    ∃ st', doDecrement st = .revert errUnderflow.toBytes32 st' := by
   have hz : UInt256.isZero 0 = true := by decide
   have hge : UInt256.ge 0 1 = false := by decide
   refine ⟨st, ?_⟩

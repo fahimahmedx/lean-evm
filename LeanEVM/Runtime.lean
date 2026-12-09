@@ -98,11 +98,11 @@ namespace LeanEVM.Runtime
 
 /-- `REVERT(0x00, 0)`. -/
 @[noinline] def revertEmpty : EvmM Unit := fun st =>
-  .revert 0 st
+  .revert ByteArray.empty st
 
 /-- `MSTORE(0x00, code); REVERT(0x00, 32)`. -/
 @[noinline] def revertWith (code : UInt256) : EvmM Unit := fun st =>
-  .revert code st
+  .revert code.toBytes32 st
 
 /-- Guard condition: revert with `code` if `cond == false`. -/
 @[inline] def require (cond : Bool) (code : UInt256) : EvmM Unit :=

@@ -558,13 +558,12 @@ private def tryLowerPrimitive (name : Name) (argVals : Array LVal) : LowerM (Opt
   if name == ``LeanEVM.EvmStep.ok then
     -- args: [α, val, st] -> strip erased type/st, wrap live value
     return some (.ctorVal 0 (argVals.extract (argVals.size - 2) argVals.size))
+  -- `ret` / `revert` carry raw bytes, which have no stack representation. Halting must go
+  -- through the `Runtime` primitives above, whose payloads are words.
   if name == ``LeanEVM.EvmStep.ret then
-    finishBlock (.evmReturn [])
-    return some .halted
+    throw "lowering: construct returns with `Runtime.returnWord` / `return2Words` / `return3Words` / `returnEmpty`, not `EvmStep.ret` directly"
   if name == ``LeanEVM.EvmStep.revert then
-    let code ← get1
-    finishBlock (.evmRevert (some code))
-    return some .halted
+    throw "lowering: construct reverts with `Runtime.revertWith` / `revertEmpty`, not `EvmStep.revert` directly"
 
   -- Generic inductive constructors
   let env := (← get).env
