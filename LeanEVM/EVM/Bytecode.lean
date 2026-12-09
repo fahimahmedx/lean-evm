@@ -131,6 +131,12 @@ def toHex (bs : ByteArray) : String := Id.run do
 -- Exact Base Denim Bytecode Disassembler & JUMPDEST Analysis
 -- ============================================================================
 
+/-- Big-endian value of the `n` bytes of `code` starting at `off`, accumulated onto `acc`.
+    Structurally recursive so that it also reduces inside the kernel. -/
+def readBE (code : ByteArray) : Nat → Nat → Nat → Nat
+  | _, 0, acc => acc
+  | off, n + 1, acc => readBE code (off + 1) n ((acc <<< 8) ||| (code.get! off).toNat)
+
 /-- Decode one Base Denim EVM instruction at `pc` in `code`.
     Returns `some (insn, nextPc)` or `none` if truncated / invalid EIP-8024 immediate / unknown opcode. -/
 def decodeAt (code : ByteArray) (pc : Nat) : Option (Insn × Nat) :=
@@ -229,12 +235,7 @@ def decodeAt (code : ByteArray) (pc : Nat) : Option (Insn × Nat) :=
       if 0x60 ≤ op ∧ op ≤ 0x7f then
         let n := op - 0x5f
         if pc + 1 + n ≤ code.size then
-          let val := Id.run do
-            let mut acc : Nat := 0
-            for i in [:n] do
-              acc := (acc <<< 8) ||| (code.get! (pc + 1 + i)).toNat
-            return UInt256.ofNat acc
-          some (.push n val, pc + 1 + n)
+          some (.push n (UInt256.ofNat (readBE code (pc + 1) n 0)), pc + 1 + n)
         else none
       else if 0x80 ≤ op ∧ op ≤ 0x8f then
         some (.dup (op - 0x7f), pc + 1)
