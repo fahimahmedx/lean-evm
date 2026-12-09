@@ -22,25 +22,24 @@ namespace LeanEVM.EVM
 -- 1. Consensus JUMPDEST analysis
 -- ============================================================================
 
-/-- Linear sweep from `pc`, skipping only `PUSH1..PUSH32` immediates, collecting every
-    position that holds `JUMPDEST` (`0x5b`) at an instruction boundary.
+/-- Linear sweep over the code bytes, skipping only `PUSH1..PUSH32` immediates, collecting
+    every position that holds `JUMPDEST` (`0x5b`) at an instruction boundary. `pc` is the
+    position of the head byte; `skip` is how many immediate bytes remain to be skipped.
 
     This is the Yellow Paper analysis. EIP-8024 deliberately leaves it unchanged: the
     immediate byte of `DUPN` / `SWAPN` / `EXCHANGE` is swept as if it were an opcode, which
     is why that byte may never be `0x5b` or a `PUSH`. -/
-def jumpDestsFrom (code : ByteArray) : Nat → Nat → List Nat
-  | 0, _ => []
-  | fuel + 1, pc =>
-    if pc < code.size then
-      let op := (code.get! pc).toNat
-      if op == 0x5b then pc :: jumpDestsFrom code fuel (pc + 1)
-      else if 0x60 ≤ op ∧ op ≤ 0x7f then jumpDestsFrom code fuel (pc + 1 + (op - 0x5f))
-      else jumpDestsFrom code fuel (pc + 1)
-    else []
+def jumpDestsFrom : List UInt8 → Nat → Nat → List Nat
+  | [], _, _ => []
+  | _ :: rest, pc, skip + 1 => jumpDestsFrom rest (pc + 1) skip
+  | b :: rest, pc, 0 =>
+    if b.toNat = 0x5b then pc :: jumpDestsFrom rest (pc + 1) 0
+    else if 0x60 ≤ b.toNat ∧ b.toNat ≤ 0x7f then jumpDestsFrom rest (pc + 1) (b.toNat - 0x5f)
+    else jumpDestsFrom rest (pc + 1) 0
 
 /-- All valid jump destinations of `code`. -/
 def jumpDests (code : ByteArray) : List Nat :=
-  jumpDestsFrom code code.size 0
+  jumpDestsFrom code.data.toList 0 0
 
 /-- `pc` is a valid target for `JUMP` / `JUMPI` in `code`. -/
 def isJumpDest (code : ByteArray) (pc : Nat) : Bool :=
@@ -193,40 +192,71 @@ theorem step_jumpi_fall (code : ByteArray) (s : ExecState) (next : Nat) (t c : U
 -- 4. Matching a known instruction sequence against raw bytes
 -- ============================================================================
 
+/-- Decode `bytes` front to back and check it starts with exactly `insns`.
+    Returns the number of bytes they occupy. -/
+def matchBytes : List UInt8 → List Insn → Option Nat
+  | _, [] => some 0
+  | bs, i :: rest =>
+    match decodeBytes bs with
+    | some (i', len) =>
+      if i' = i then (matchBytes (bs.drop len) rest).map (len + ·) else none
+    | none => none
+
 /-- Decode `code` sequentially from `pc` and check it yields exactly `insns`.
     Returns the PC just past the sequence. -/
-def matchCode (code : ByteArray) : Nat → List Insn → Option Nat
-  | pc, [] => some pc
-  | pc, i :: rest =>
-    match decodeAt code pc with
-    | some (i', next) => if i' = i then matchCode code next rest else none
-    | none => none
+def matchCode (code : ByteArray) (pc : Nat) (insns : List Insn) : Option Nat :=
+  (matchBytes (code.data.toList.drop pc) insns).map (pc + ·)
+
+theorem matchCode_nil (code : ByteArray) (pc : Nat) : matchCode code pc [] = some pc := by
+  simp [matchCode, matchBytes]
 
 theorem matchCode_cons (code : ByteArray) (pc endPc : Nat) (i : Insn) (rest : List Insn)
     (h : matchCode code pc (i :: rest) = some endPc) :
     ∃ next, decodeAt code pc = some (i, next) ∧ matchCode code next rest = some endPc := by
-  simp only [matchCode] at h
-  cases hd : decodeAt code pc with
+  simp only [matchCode, matchBytes] at h
+  cases hd : decodeBytes (code.data.toList.drop pc) with
   | none => simp [hd] at h
   | some x =>
-    obtain ⟨i', next⟩ := x
+    obtain ⟨i', len⟩ := x
     simp only [hd] at h
     by_cases hi : i' = i
     · subst hi
-      simp only [↓reduceIte] at h
-      exact ⟨next, rfl, h⟩
+      simp only [↓reduceIte, Option.map_map, List.drop_drop] at h
+      refine ⟨pc + len, by simp [decodeAt, hd], ?_⟩
+      simp only [matchCode]
+      rw [← h]
+      cases matchBytes (code.data.toList.drop (pc + len)) rest with
+      | none => rfl
+      | some k => simp [Nat.add_assoc]
     · simp [hi] at h
+
+theorem matchCode_cons_intro (code : ByteArray) (pc next endPc : Nat) (i : Insn)
+    (rest : List Insn) (hd : decodeAt code pc = some (i, next))
+    (hr : matchCode code next rest = some endPc) :
+    matchCode code pc (i :: rest) = some endPc := by
+  simp only [decodeAt] at hd
+  cases hb : decodeBytes (code.data.toList.drop pc) with
+  | none => simp [hb] at hd
+  | some x =>
+    obtain ⟨i', len⟩ := x
+    simp only [hb, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hd
+    obtain ⟨rfl, rfl⟩ := hd
+    simp only [matchCode] at hr
+    simp only [matchCode, matchBytes, hb, ↓reduceIte, Option.map_map, List.drop_drop]
+    rw [← hr]
+    cases matchBytes (code.data.toList.drop (pc + len)) rest with
+    | none => rfl
+    | some k => simp [Nat.add_assoc]
 
 theorem matchCode_append (code : ByteArray) :
     ∀ (xs ys : List Insn) (pc endPc : Nat),
       matchCode code pc (xs ++ ys) = some endPc →
       ∃ mid, matchCode code pc xs = some mid ∧ matchCode code mid ys = some endPc
-  | [], _, pc, _, h => ⟨pc, rfl, h⟩
+  | [], _, pc, _, h => ⟨pc, matchCode_nil code pc, h⟩
   | x :: xs, ys, pc, endPc, h => by
     obtain ⟨next, hd, hrest⟩ := matchCode_cons code pc endPc x (xs ++ ys) h
     obtain ⟨mid, h1, h2⟩ := matchCode_append code xs ys next endPc hrest
-    refine ⟨mid, ?_, h2⟩
-    simp [matchCode, hd, h1]
+    exact ⟨mid, matchCode_cons_intro code pc next mid x xs hd h1, h2⟩
 
 /-- Running a straight-line sequence laid out at `pc` is `stepList`, and lands just past it. -/
 theorem run_straight (code : ByteArray) :
@@ -236,7 +266,7 @@ theorem run_straight (code : ByteArray) :
       (m.stepList insns).halted = none →
       run code { m := m, pc := pc } insns.length = { m := m.stepList insns, pc := endPc }
   | [], pc, endPc, m, hmc, _, _ => by
-    simp only [matchCode, Option.some.injEq] at hmc
+    rw [matchCode_nil, Option.some.injEq] at hmc
     subst hmc
     rfl
   | i :: rest, pc, endPc, m, hmc, hs, hh => by

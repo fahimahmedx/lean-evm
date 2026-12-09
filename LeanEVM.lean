@@ -8,6 +8,8 @@ import LeanEVM.EVM.ISA
 import LeanEVM.EVM.Semantics
 import LeanEVM.EVM.Bytecode
 import LeanEVM.EVM.Peephole
+import LeanEVM.EVM.Exec
+import LeanEVM.EVM.Conformance
 import LeanEVM.Compiler.Proofs
 import LeanEVM.Compiler.BytecodeProofs
 import LeanEVM.Compiler.IR
@@ -20,4 +22,7 @@ import LeanEVM.Compiler.LowerProofs
 import LeanEVM.Compiler.OptimizeProofs
 import LeanEVM.Compiler.RefinementProofs
 import LeanEVM.Compiler.Driver
+import LeanEVM.Compiler.Layout
+import LeanEVM.Compiler.EndToEnd
 import LeanEVM.Compiler.Certify
+import LeanEVM.Compiler.SourceRefinement

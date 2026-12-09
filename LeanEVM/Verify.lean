@@ -188,9 +188,21 @@ attribute [src_sem] bind_assoc pure_bind pure_apply ite_bind ite_apply
   revertEmpty_apply revertWith_apply
   EvmState.writeStorage EvmState.writeTransient EvmState.emitLog
 
+theorem ofBool_true : UInt256.ofBool true = 1 := rfl
+theorem ofBool_false : UInt256.ofBool false = 0 := rfl
+theorem maxValue_val :
+    UInt256.maxValue = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff := by
+  decide
+theorem addressMask_val :
+    UInt256.addressMask = 0xffffffffffffffffffffffffffffffffffffffff := by
+  decide
+
+attribute [src_sem] ofBool_true ofBool_false maxValue_val addressMask_val
+
 -- ABI and checked-arithmetic helpers are ordinary `EvmM` programs: unfold them.
 attribute [src_sem] ABI.callSelector ABI.requireCalldataSize ABI.nonPayable ABI.argWord
-  ABI.returnUint256 ABI.returnPair
+  ABI.argAddress ABI.argBool ABI.mappingSlot ABI.mapping2Slot
+  ABI.returnUint256 ABI.returnPair ABI.returnBool ABI.returnAddress ABI.returnShortString
   Math.checkedAdd Math.checkedSub Math.checkedMul Math.checkedDiv
 
 end LeanEVM.Verify

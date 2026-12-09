@@ -500,7 +500,7 @@ theorem sim_blocks (p : IRProg) (plan : StackPlan) (cf : CompiledFunc) (code : B
         obtain ⟨q1, hd1, hr1⟩ := matchCode_cons code termPc p3 _ _ hm3
         obtain ⟨q2, hd2, hr2⟩ := matchCode_cons code q1 p3 _ _ hr1
         obtain ⟨q3, hd3, hr3⟩ := matchCode_cons code q2 p3 _ _ hr2
-        simp only [matchCode, Option.some.injEq] at hr3
+        rw [matchCode_nil, Option.some.injEq] at hr3
         subst hr3
         have hdupStep := symStepStackOp_sound endStk (cond :: endStk) condDup ρ' m1
           hS.running hS.stackEq hdup
