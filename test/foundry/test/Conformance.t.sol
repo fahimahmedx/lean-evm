@@ -130,12 +130,12 @@ contract ConformanceTest {
     /// Arithmetic, comparison, bitwise, Keccak, memory, storage, logs, control flow and
     /// JUMPDEST analysis, opcode by opcode.
     function testModelMatchesRevmOnOpcodes() external {
-        require(replay("../../build/vectors/ops.txt") > 1000, "too few opcode vectors");
+        require(replay("../../build/vectors/ops.txt") == 1271, "unexpected opcode vector count");
     }
 
     /// EIP-8024 DUPN / SWAPN / EXCHANGE, including forbidden immediates.
     function testModelMatchesRevmOnEip8024() external {
-        require(replay("../../build/vectors/eip8024.txt") > 20, "too few EIP-8024 vectors");
+        require(replay("../../build/vectors/eip8024.txt") == 27, "unexpected EIP-8024 vector count");
     }
 
     function testModelMatchesRevmOnCounterCalls() external {

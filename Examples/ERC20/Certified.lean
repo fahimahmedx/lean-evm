@@ -260,22 +260,6 @@ theorem entrypoint_mint_unauthorized (st : EvmState) (hsel : CallsSelector st se
 -- storage writes and logs, so for a reverting call the only thing claimed is the revert.
 -- ============================================================================
 
-theorem sub_toNat_of_ge (a b : UInt256) (h : UInt256.ge a b = true) :
-    (UInt256.sub a b).toNat + b.toNat = a.toNat := by
-  simp only [UInt256.ge, UInt256.sub, UInt256.toNat, BitVec.le_def, BitVec.toNat_sub,
-             decide_eq_true_eq] at h ⊢
-  have := a.val.isLt
-  have := b.val.isLt
-  omega
-
-theorem add_toNat_of_ge (a b : UInt256) (h : UInt256.ge (UInt256.add a b) a = true) :
-    (UInt256.add a b).toNat = a.toNat + b.toNat := by
-  simp only [UInt256.ge, UInt256.add, UInt256.toNat, BitVec.le_def, BitVec.toNat_add,
-             decide_eq_true_eq] at h ⊢
-  have := a.val.isLt
-  have := b.val.isLt
-  omega
-
 /-- Every call to the deployed token halts (in the gas-free model). -/
 theorem onchain_halts (st : EvmState) :
     ∃ n, (callResult Certified.runtime st n).halted.isSome = true :=

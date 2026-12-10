@@ -205,4 +205,26 @@ attribute [src_sem] ABI.callSelector ABI.requireCalldataSize ABI.nonPayable ABI.
   ABI.returnUint256 ABI.returnPair ABI.returnBool ABI.returnAddress ABI.returnShortString
   Math.checkedAdd Math.checkedSub Math.checkedMul Math.checkedDiv
 
+-- ---------------------------------------------------------------------------
+-- From checked 256-bit arithmetic to facts about natural numbers
+-- ---------------------------------------------------------------------------
+
+/-- A checked subtraction that passes its check is subtraction of naturals. -/
+theorem sub_toNat_of_ge (a b : UInt256) (h : UInt256.ge a b = true) :
+    (UInt256.sub a b).toNat + b.toNat = a.toNat := by
+  simp only [UInt256.ge, UInt256.sub, UInt256.toNat, BitVec.le_def, BitVec.toNat_sub,
+             decide_eq_true_eq] at h ⊢
+  have := a.val.isLt
+  have := b.val.isLt
+  omega
+
+/-- A checked addition that passes its check is addition of naturals. -/
+theorem add_toNat_of_ge (a b : UInt256) (h : UInt256.ge (UInt256.add a b) a = true) :
+    (UInt256.add a b).toNat = a.toNat + b.toNat := by
+  simp only [UInt256.ge, UInt256.add, UInt256.toNat, BitVec.le_def, BitVec.toNat_add,
+             decide_eq_true_eq] at h ⊢
+  have := a.val.isLt
+  have := b.val.isLt
+  omega
+
 end LeanEVM.Verify

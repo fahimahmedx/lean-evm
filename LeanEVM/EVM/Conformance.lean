@@ -8,8 +8,11 @@
   the same bytes on revm and requires identical success flags, return data and logs.
 
   Two kinds of vectors:
-  - `opVectors`: small programs exercising each supported opcode on edge-case and random
-    operands, plus control flow, `JUMPDEST` analysis, memory, storage and logs.
+  - `opVectors`: small programs exercising opcodes on edge-case and random operands, plus
+    control flow, `JUMPDEST` analysis, memory, storage and logs. Not covered: `ADDRESS`,
+    `ORIGIN`, `GASPRICE`, `TIMESTAMP`, `NUMBER`, `SELFBALANCE`, `BASEFEE` (the vector
+    format does not carry a block or transaction environment), and transient storage
+    across calls.
   - `contractVectors`: random call sequences against a compiled contract, with storage
     threaded from call to call, so later calls observe what earlier ones wrote.
 
@@ -158,6 +161,19 @@ def arithOps : List (Insn × Nat) :=
    (.lxor, 2), (.byte, 2), (.shl, 2), (.shr, 2), (.sar, 2),
    (.iszero, 1), (.lnot, 1), (.clz, 1), (.addmod, 3), (.mulmod, 3)]
 
+/-- Operations whose first operand is a byte index, bit width or shift amount. Random words
+    almost never land in the range where these do something other than saturate. -/
+def indexedOps : List Insn := [.byte, .signextend, .shl, .shr, .sar]
+
+def smallIndices : List Nat :=
+  [0, 1, 2, 3, 7, 8, 15, 16, 30, 31, 32, 33, 64, 127, 128, 224, 255, 256, 257]
+
+def smallExponents : List Nat := [0, 1, 2, 3, 10, 32, 255, 256]
+
+/-- Code cut off in the middle of a `PUSH` immediate. -/
+def truncatedPushPrograms : List ByteArray :=
+  [ByteArray.mk #[0x60], ByteArray.mk #[0x5f, 0x61, 0x01], ByteArray.mk #[0x7f, 0x01, 0x02]]
+
 def genWords (r : Rng) : Nat → List UInt256 × Rng
   | 0 => ([], r)
   | n + 1 =>
@@ -268,6 +284,17 @@ def opVectors (seed : UInt64) (perOp : Nat) : Except String (List String) := do
       let (args, r') := genWords r arity
       r := r'
       out := out ++ (← singleCall (opProgram op args))
+  for op in indexedOps do
+    for i in smallIndices do
+      let (w, r') := r.word
+      r := r'
+      out := out ++ (← singleCall (opProgram op [UInt256.ofNat i, w]))
+  for e in smallExponents do
+    let (w, r') := r.word
+    r := r'
+    out := out ++ (← singleCall (opProgram .exp [w, UInt256.ofNat e]))
+  for code in truncatedPushPrograms do
+    out := out ++ (← singleCall code)
   for len in [0, 1, 31, 32, 33, 55, 56, 64, 135, 136, 137, 200, 272, 300] do
     for _ in [:4] do
       let (ws, r') := genWords r 2

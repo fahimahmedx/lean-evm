@@ -240,10 +240,12 @@ def decodeBytes : List UInt8 → Option (Insn × Nat)
     | 0xfe => some (.invalid, 1)
     | _ =>
       if 0x60 ≤ op ∧ op ≤ 0x7f then
+        -- A `PUSH` cut off by the end of the code reads the missing bytes as zero, then
+        -- execution runs off the end (`STOP`), as on a real EVM.
         let n := op - 0x5f
         let imm := rest.take n
-        if imm.length = n then some (.push n (UInt256.ofNat (beValue imm 0)), 1 + n)
-        else none
+        let imm := imm ++ List.replicate (n - imm.length) 0
+        some (.push n (UInt256.ofNat (beValue imm 0)), 1 + n)
       else if 0x80 ≤ op ∧ op ≤ 0x8f then
         some (.dup (op - 0x7f), 1)
       else if 0x90 ≤ op ∧ op ≤ 0x9f then

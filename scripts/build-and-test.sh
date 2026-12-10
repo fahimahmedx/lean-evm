@@ -79,7 +79,11 @@ if echo "$AXIOM_OUT" | grep -qiE 'error|unknown'; then
   echo "ERROR: axiom audit did not elaborate."
   exit 1
 fi
-if grep -rnE '^\s*axiom\b' LeanEVM/ Examples/ Main.lean; then
+# The list above names the headline theorems, so that renaming or deleting one fails here.
+# The sweep covers everything else: every declaration in LeanEVM.* and Examples.*.
+lake env lean scripts/AxiomSweep.lean
+if grep -rnE '^\s*(@\[[^]]*\]\s*)?((private|protected|noncomputable|unsafe)\s+)*axiom\b' \
+    --include='*.lean' LeanEVM/ Examples/ Main.lean; then
   echo "ERROR: found custom 'axiom' in Lean sources!"
   exit 1
 fi

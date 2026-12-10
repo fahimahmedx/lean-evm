@@ -18,21 +18,23 @@ For each of the three example contracts there is a theorem
 > the same storage, the same transient storage and the same logs as the Lean function
 > `entrypoint`.
 
-It is the composition of three steps.
+It is the composition of two steps.
 
 | Step | Theorem | Holds for |
 |---|---|---|
-| Lean source → IR | `Examples.<C>.ir_refines_source` | Counter, ERC20, AMM. Proved per contract by symbolic execution, because the LCNF → IR lowering (`Compiler/Lower.lean`) is not verified. |
-| IR optimizer | `validateOptProgram_sound` | Every `--certify` compile. |
-| IR → bytes | `bytecode_refines_ir` | Every `--certify` compile (`compileEntrypointCertified_bytecode_refines`). For the three examples the Lean kernel re-runs the validators on the concrete bytes (`Certified.bytecode_refines_ir`). |
+| Lean source → optimized IR | `Examples.<C>.ir_refines_source` | Counter, ERC20, AMM. Proved per contract by symbolic execution, because the LCNF → IR lowering (`Compiler/Lower.lean`) is not verified. It is stated about the IR after optimization, so it does not rely on the optimizer being correct. |
+| Optimized IR → bytes | `Certified.bytecode_refines_ir` | Counter, ERC20, AMM: the Lean kernel re-runs the code-generation and layout validators on the concrete bytes. The general statement, `compileEntrypointCertified_bytecode_refines`, holds for every `--certify` compile. |
+
+Separately, `validateOptProgram_sound` proves that every `--certify` compile's optimizer
+output is equivalent to its input.
 
 "Executing the bytes" means the machine in `LeanEVM/EVM/Exec.lean`: a program counter over
 the raw byte array, `JUMP` / `JUMPI` with jump-destination analysis, stack, memory,
 storage, transient storage and logs.
 
-Every theorem depends only on Lean's three standard axioms (`propext`, `Classical.choice`,
-`Quot.sound`). There is no `sorry`, no custom axiom and no `native_decide`;
-`scripts/build-and-test.sh` checks this.
+Every declaration in `LeanEVM.*` and `Examples.*` depends only on Lean's three standard
+axioms (`propext`, `Classical.choice`, `Quot.sound`). There is no `sorry`, no custom axiom
+and no `native_decide`; `scripts/AxiomSweep.lean` checks this over the whole project.
 
 ### Properties of the deployed bytes
 
@@ -42,7 +44,7 @@ These are statements about running `Certified.runtime`, obtained by proving the 
 | Contract | Runtime | Theorems (`Examples.<C>.…`) |
 |---|---:|---|
 | Counter | 1,115 B | `onchain_get`, `onchain_increment`, `onchain_decrement_zero` (reverts at zero), `onchain_frame` (no call writes any slot but the counter) |
-| ERC20 | 3,527 B | `onchain_balanceOf`, `onchain_totalSupply`, `onchain_transfer` (exact effect), `onchain_transfer_conserves` (the two balances sum to what they did), `onchain_transfer_preserves_totalSupply`, `onchain_transfer_insufficient` (reverts), `onchain_mint_unauthorized` (reverts for anyone but the owner) |
+| ERC20 | 3,527 B | `onchain_balanceOf`, `onchain_totalSupply`, `onchain_transfer` (exact effect), `onchain_transfer_conserves` (the two balances sum to what they did), `onchain_transfer_preserves_totalSupply`, `onchain_transfer_insufficient` (reverts), `onchain_mint_unauthorized` (reverts for anyone but the owner). The three successful-`transfer` theorems are for a transfer between two different non-zero addresses; the `totalSupply` one also assumes neither balance slot is slot 0, which would take a Keccak-256 preimage and is not proved. |
 | AMM | 6,089 B | `onchain_swapAForB_k`, `onchain_swapBForA_k`: a swap that returns never decreases `reserveA * reserveB`, for every caller, argument and prior state |
 
 Each contract also has `onchain_halts`: every call terminates.
@@ -51,15 +53,19 @@ Each contract also has `onchain_halts`: every call terminates.
 
 - **The EVM model is this repository's own.** It is not derived from an existing formal
   EVM specification. It is tested against revm instead: the model and revm give the same
-  success flag, return data and logs on 1,165 opcode-level programs, 27
+  success flag, return data and logs on 1,271 opcode-level programs, 27
   `DUPN` / `SWAPN` / `EXCHANGE` programs, and 1,400 random calls against the three compiled
-  contracts (`test/foundry/test/Conformance.t.sol`). A bug shared by the model and the
-  tests would not be caught.
+  contracts (`test/foundry/test/Conformance.t.sol`). The tests do not cover `ADDRESS`,
+  `ORIGIN`, `GASPRICE`, `TIMESTAMP`, `NUMBER`, `SELFBALANCE` or `BASEFEE`, do not tell a
+  revert with empty data from an exceptional halt, and observe storage only through later
+  calls. Opcodes the model does not implement halt exceptionally in the model.
 - **Gas is not modeled.** "Halts" means halts given enough gas. On chain a call can also
   run out of gas, which reverts it.
 - **One call frame.** There is no `CALL`, `DELEGATECALL`, `STATICCALL` or `CREATE`, so a
   contract cannot call another contract. The AMM example tracks its reserves as numbers
   and does not move tokens.
+- **Static calls.** The model has no read-only context. Called through `STATICCALL`, a
+  function that writes storage or logs fails on chain; the theorems describe a normal call.
 - **Reverts.** For a reverting call the theorems claim the revert and its data. Discarding
   the frame's writes is the protocol's job and is not modeled.
 - **Deployment.** The theorems are about runtime bytecode. The initcode wrapper is checked

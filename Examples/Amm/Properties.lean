@@ -40,22 +40,6 @@ theorem div_toNat (a b : UInt256) : (UInt256.div a b).toNat = a.toNat / b.toNat 
     simp [hb]
   · simp [BitVec.toNat_udiv]
 
-theorem add_toNat_of_ge (a b : UInt256) (h : UInt256.ge (UInt256.add a b) a = true) :
-    (UInt256.add a b).toNat = a.toNat + b.toNat := by
-  simp only [UInt256.ge, UInt256.add, UInt256.toNat, BitVec.le_def, BitVec.toNat_add,
-             decide_eq_true_eq] at h ⊢
-  have := a.val.isLt
-  have := b.val.isLt
-  omega
-
-theorem sub_toNat_of_ge (a b : UInt256) (h : UInt256.ge a b = true) :
-    (UInt256.sub a b).toNat + b.toNat = a.toNat := by
-  simp only [UInt256.ge, UInt256.sub, UInt256.toNat, BitVec.le_def, BitVec.toNat_sub,
-             decide_eq_true_eq] at h ⊢
-  have := a.val.isLt
-  have := b.val.isLt
-  omega
-
 /-- The overflow check of `checkedMul`: if `(a * b) / a = b` in 256-bit arithmetic and
     `a ≠ 0`, the product did not wrap. -/
 theorem mul_toNat_of_checked (a b : UInt256) (ha : UInt256.isZero a = false)
