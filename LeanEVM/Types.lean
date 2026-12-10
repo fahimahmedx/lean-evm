@@ -247,11 +247,14 @@ def emitLog (st : EvmState) (topics : List UInt256) (data : ByteArray) : EvmStat
 
 end EvmState
 
-/-- Result of an EVM computation step. Unboxed during LCNF lowering. -/
+/-- Result of an EVM computation step. Unboxed during LCNF lowering.
+
+    `ret` and `revert` carry the exact bytes handed to `RETURN` / `REVERT`, so the source
+    model distinguishes `REVERT(0, 0)` (empty data) from reverting with a zero word. -/
 inductive EvmStep (α : Type) where
   | ok (val : α) (st : EvmState)
   | ret (data : ByteArray) (st : EvmState)
-  | revert (code : UInt256) (st : EvmState)
+  | revert (data : ByteArray) (st : EvmState)
 
 /-- Zero-overhead EVM state monad. `EvmState` is erased to 0 words at compile time. -/
 abbrev EvmM (α : Type) := EvmState → EvmStep α
@@ -264,7 +267,7 @@ namespace EvmM
   match m st with
   | .ok a st' => f a st'
   | .ret data st' => .ret data st'
-  | .revert code st' => .revert code st'
+  | .revert data st' => .revert data st'
 
 instance : Monad EvmM where
   pure := EvmM.pure
