@@ -28,13 +28,36 @@ open LeanEVM.Verify
 
 certified_contract Certified := Examples.Counter.entrypoint
 
-/-- The selectors and the event topic, evaluated by the kernel (Keccak-256 included). -/
-theorem const_vals :
-    selGet = 0x6d4ce63c ∧ selIncrement = 0xd09de08a ∧ selDecrement = 0x2baeceb7 ∧
-    selAdd = 0x1003e2d2 ∧ selSet = 0x60fe47b1 ∧ selReset = 0xd826f88f ∧
-    topicCountChanged =
-      0x0ef4482aceb854636f33f9cd319f9e1cd6fe3aa2e60523f3583c287b89382445 := by
+-- The selectors and event topics, each evaluated by the kernel (Keccak-256 included).
+-- One theorem per constant: the kernel keeps every intermediate term of a declaration
+-- alive until it is done, so hashing them all in one declaration needs over 20 GB.
+theorem selGet_val : selGet = 0x6d4ce63c := by
   set_option maxRecDepth 100000 in decide +kernel
+theorem selIncrement_val : selIncrement = 0xd09de08a := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selDecrement_val : selDecrement = 0x2baeceb7 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selAdd_val : selAdd = 0x1003e2d2 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selSet_val : selSet = 0x60fe47b1 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selReset_val : selReset = 0xd826f88f := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem topicCountChanged_val :
+    topicCountChanged = 0x0ef4482aceb854636f33f9cd319f9e1cd6fe3aa2e60523f3583c287b89382445 := by
+  set_option maxRecDepth 100000 in decide +kernel
+
+/-- All of the above, in the order the proofs below destructure them. -/
+theorem const_vals :
+    selGet = 0x6d4ce63c ∧
+    selIncrement = 0xd09de08a ∧
+    selDecrement = 0x2baeceb7 ∧
+    selAdd = 0x1003e2d2 ∧
+    selSet = 0x60fe47b1 ∧
+    selReset = 0xd826f88f ∧
+    topicCountChanged = 0x0ef4482aceb854636f33f9cd319f9e1cd6fe3aa2e60523f3583c287b89382445 :=
+  ⟨selGet_val, selIncrement_val, selDecrement_val, selAdd_val, selSet_val, selReset_val,
+   topicCountChanged_val⟩
 
 /-- The 4-byte selector of the call, in the form symbolic execution leaves it. -/
 local macro "selOf(" st:term ")" : term =>

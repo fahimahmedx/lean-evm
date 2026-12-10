@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 # Contracts with a source-to-bytes theorem (`Examples/<C>/Certified.lean`).
-VERIFIED_CONTRACTS=(Counter ERC20)
+VERIFIED_CONTRACTS=(Counter ERC20 Amm)
 
 echo "=== [1/7] Building LeanEVM, Examples, and lean-evm CLI ==="
 lake build
@@ -34,12 +34,22 @@ trap 'rm -f "$AUDIT_SRC"' EXIT
     Examples.Counter.increment_updates_slot \
     Examples.ERC20.transferInternal_conserves_balances \
     Examples.Amm.swap_k_monotonic \
-    Examples.Amm.Certified.bytecode_refines_ir \
     Examples.Counter.onchain_halts \
     Examples.Counter.onchain_get \
     Examples.Counter.onchain_increment \
     Examples.Counter.onchain_decrement_zero \
-    Examples.Counter.onchain_frame
+    Examples.Counter.onchain_frame \
+    Examples.ERC20.onchain_halts \
+    Examples.ERC20.onchain_balanceOf \
+    Examples.ERC20.onchain_totalSupply \
+    Examples.ERC20.onchain_transfer \
+    Examples.ERC20.onchain_transfer_conserves \
+    Examples.ERC20.onchain_transfer_preserves_totalSupply \
+    Examples.ERC20.onchain_transfer_insufficient \
+    Examples.ERC20.onchain_mint_unauthorized \
+    Examples.Amm.onchain_halts \
+    Examples.Amm.onchain_swapAForB_k \
+    Examples.Amm.onchain_swapBForA_k
   do
     echo "#print axioms $t"
   done
@@ -51,7 +61,15 @@ trap 'rm -f "$AUDIT_SRC"' EXIT
 } > "$AUDIT_SRC"
 AXIOM_OUT="$(lake env lean "$AUDIT_SRC")"
 echo "$AXIOM_OUT"
-BAD_AXIOMS="$(echo "$AXIOM_OUT" | grep -oE '\[[^]]*\]' | tr -d '[]' | tr ',' '\n' | sed 's/^ *//; s/ *$//' \
+# Lean wraps long results over several lines; join them before parsing.
+AXIOM_FLAT="$(echo "$AXIOM_OUT" | tr '\n' ' ')"
+AUDITED="$(grep -c '^#print axioms' "$AUDIT_SRC")"
+REPORTED="$(echo "$AXIOM_FLAT" | grep -oE "depends on axioms|does not depend on any axioms" | wc -l | tr -d ' ')"
+if [ "$AUDITED" != "$REPORTED" ]; then
+  echo "ERROR: asked about $AUDITED theorems, got $REPORTED answers."
+  exit 1
+fi
+BAD_AXIOMS="$(echo "$AXIOM_FLAT" | grep -oE '\[[^]]*\]' | tr -d '[]' | tr ',' '\n' | sed 's/^ *//; s/ *$//' \
   | grep -vE '^(propext|Classical\.choice|Quot\.sound)$' | sort -u || true)"
 if [ -n "$BAD_AXIOMS" ]; then
   echo "ERROR: non-standard axioms in the audit: $BAD_AXIOMS"
@@ -106,13 +124,14 @@ for c in Counter ERC20 Amm; do
     echo "import Examples"
     echo "#eval IO.print (\"0x\" ++ LeanEVM.EVM.toHex Examples.$c.Certified.runtime)"
   } > "$PROVED_SRC"
-  lake env lean "$PROVED_SRC" > "build/$c.proved.hex"
+  # `#eval` appends a newline; compare the hex digits only.
+  PROVED_HEX="$(lake env lean "$PROVED_SRC" | tr -d '[:space:]')"
+  SHIPPED_HEX="$(tr -d '[:space:]' < "build/$c.runtime.hex")"
   rm -f "$PROVED_SRC"
-  if ! cmp -s "build/$c.proved.hex" "build/$c.runtime.hex"; then
+  if [ "${#PROVED_HEX}" -le 2 ] || [ "$PROVED_HEX" != "$SHIPPED_HEX" ]; then
     echo "ERROR: Examples.$c.Certified.runtime differs from build/$c.runtime.hex"
     exit 1
   fi
-  rm -f "build/$c.proved.hex"
   echo "PASS: Examples.$c.Certified.runtime == build/$c.runtime.hex"
 done
 

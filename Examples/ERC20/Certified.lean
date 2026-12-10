@@ -31,18 +31,65 @@ open LeanEVM.Verify
 
 certified_contract Certified := Examples.ERC20.entrypoint
 
-/-- Selectors, event topics and packed strings, evaluated by the kernel (Keccak-256
-    included). These are the standard ERC-20 values. -/
+-- The selectors and event topics, each evaluated by the kernel (Keccak-256 included).
+-- One theorem per constant: the kernel keeps every intermediate term of a declaration
+-- alive until it is done, so hashing them all in one declaration needs over 20 GB.
+theorem selName_val : selName = 0x06fdde03 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selSymbol_val : selSymbol = 0x95d89b41 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selDecimals_val : selDecimals = 0x313ce567 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selTotalSupply_val : selTotalSupply = 0x18160ddd := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selBalanceOf_val : selBalanceOf = 0x70a08231 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selAllowance_val : selAllowance = 0xdd62ed3e := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selInitialize_val : selInitialize = 0xcd6dc687 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selMint_val : selMint = 0x40c10f19 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selTransfer_val : selTransfer = 0xa9059cbb := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selApprove_val : selApprove = 0x095ea7b3 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selTransferFrom_val : selTransferFrom = 0x23b872dd := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem topicTransfer_val :
+    topicTransfer = 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem topicApproval_val :
+    topicApproval = 0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem packedName_val :
+    packedName = 0x4c65616e546f6b656e0000000000000000000000000000000000000000000000 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem packedSymbol_val :
+    packedSymbol = 0x4c544b4e00000000000000000000000000000000000000000000000000000000 := by
+  set_option maxRecDepth 100000 in decide +kernel
+
+/-- All of the above, in the order the proofs below destructure them. -/
 theorem const_vals :
-    selName = 0x06fdde03 ∧ selSymbol = 0x95d89b41 ∧ selDecimals = 0x313ce567 ∧
-    selTotalSupply = 0x18160ddd ∧ selBalanceOf = 0x70a08231 ∧ selAllowance = 0xdd62ed3e ∧
-    selInitialize = 0xcd6dc687 ∧ selMint = 0x40c10f19 ∧ selTransfer = 0xa9059cbb ∧
-    selApprove = 0x095ea7b3 ∧ selTransferFrom = 0x23b872dd ∧
+    selName = 0x06fdde03 ∧
+    selSymbol = 0x95d89b41 ∧
+    selDecimals = 0x313ce567 ∧
+    selTotalSupply = 0x18160ddd ∧
+    selBalanceOf = 0x70a08231 ∧
+    selAllowance = 0xdd62ed3e ∧
+    selInitialize = 0xcd6dc687 ∧
+    selMint = 0x40c10f19 ∧
+    selTransfer = 0xa9059cbb ∧
+    selApprove = 0x095ea7b3 ∧
+    selTransferFrom = 0x23b872dd ∧
     topicTransfer = 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef ∧
     topicApproval = 0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925 ∧
     packedName = 0x4c65616e546f6b656e0000000000000000000000000000000000000000000000 ∧
-    packedSymbol = 0x4c544b4e00000000000000000000000000000000000000000000000000000000 := by
-  set_option maxRecDepth 100000 in decide +kernel
+    packedSymbol = 0x4c544b4e00000000000000000000000000000000000000000000000000000000 :=
+  ⟨selName_val, selSymbol_val, selDecimals_val, selTotalSupply_val, selBalanceOf_val,
+   selAllowance_val, selInitialize_val, selMint_val, selTransfer_val, selApprove_val,
+   selTransferFrom_val, topicTransfer_val, topicApproval_val, packedName_val,
+   packedSymbol_val⟩
 
 
 /-- The selector word of the call described by `st`. -/

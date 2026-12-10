@@ -23,15 +23,51 @@ open LeanEVM.Verify
 
 certified_contract Certified := Examples.Amm.entrypoint
 
-/-- Selectors and event topics, evaluated by the kernel (Keccak-256 included). -/
-theorem const_vals :
-    selGetReserves = 0x0902f1ac ∧ selTotalShares = 0x3a98ef39 ∧ selSharesOf = 0xf5eb42dc ∧
-    selQuoteAForB = 0xd959d269 ∧ selAddLiquidity = 0x9cd441da ∧
-    selRemoveLiquidity = 0x9c8f9f23 ∧ selSwapAForB = 0x553a1db7 ∧ selSwapBForA = 0x5938c86b ∧
-    topicMint = 0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f ∧
-    topicBurn = 0x49995e5dd6158cf69ad3e9777c46755a1a826a446c6416992167462dad033b2a ∧
+-- The selectors and event topics, each evaluated by the kernel (Keccak-256 included).
+-- One theorem per constant: the kernel keeps every intermediate term of a declaration
+-- alive until it is done, so hashing them all in one declaration needs over 20 GB.
+theorem selGetReserves_val : selGetReserves = 0x0902f1ac := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selTotalShares_val : selTotalShares = 0x3a98ef39 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selSharesOf_val : selSharesOf = 0xf5eb42dc := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selQuoteAForB_val : selQuoteAForB = 0xd959d269 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selAddLiquidity_val : selAddLiquidity = 0x9cd441da := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selRemoveLiquidity_val : selRemoveLiquidity = 0x9c8f9f23 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selSwapAForB_val : selSwapAForB = 0x553a1db7 := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem selSwapBForA_val : selSwapBForA = 0x5938c86b := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem topicMint_val :
+    topicMint = 0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem topicBurn_val :
+    topicBurn = 0x49995e5dd6158cf69ad3e9777c46755a1a826a446c6416992167462dad033b2a := by
+  set_option maxRecDepth 100000 in decide +kernel
+theorem topicSwap_val :
     topicSwap = 0x5620e542b9ce6a03dbe5af2c6483e766af6c96439562b26a0dcd2edd7099524b := by
   set_option maxRecDepth 100000 in decide +kernel
+
+/-- All of the above, in the order the proofs below destructure them. -/
+theorem const_vals :
+    selGetReserves = 0x0902f1ac ∧
+    selTotalShares = 0x3a98ef39 ∧
+    selSharesOf = 0xf5eb42dc ∧
+    selQuoteAForB = 0xd959d269 ∧
+    selAddLiquidity = 0x9cd441da ∧
+    selRemoveLiquidity = 0x9c8f9f23 ∧
+    selSwapAForB = 0x553a1db7 ∧
+    selSwapBForA = 0x5938c86b ∧
+    topicMint = 0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f ∧
+    topicBurn = 0x49995e5dd6158cf69ad3e9777c46755a1a826a446c6416992167462dad033b2a ∧
+    topicSwap = 0x5620e542b9ce6a03dbe5af2c6483e766af6c96439562b26a0dcd2edd7099524b :=
+  ⟨selGetReserves_val, selTotalShares_val, selSharesOf_val, selQuoteAForB_val,
+   selAddLiquidity_val, selRemoveLiquidity_val, selSwapAForB_val, selSwapBForA_val,
+   topicMint_val, topicBurn_val, topicSwap_val⟩
 
 /-- The selector word of the call described by `st`. -/
 local macro "selOf(" st:term ")" : term =>
